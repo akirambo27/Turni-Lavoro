@@ -88,6 +88,9 @@
   /* sheet */
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10; display:flex; align-items:flex-end; justify-content:center; }
   #sheet[hidden] { display:none; }
+  .dnav { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+  .dnav h3 { margin:0; flex:1; text-align:center; }
+  .dnav button { width:44px; height:40px; margin:0; padding:0; font-size:20px; flex:none; }
   #sheetBody { background:#fff; width:100%; max-width:640px; max-height:88vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
   .sh { border:1px solid var(--line); border-left:5px solid var(--line); border-radius:10px; padding:10px; margin:10px 0; }
   .sh.rest { border-left-color:#c9ced8; color:var(--mut); }
@@ -117,6 +120,17 @@
   .sub { color:var(--mut); font-size:14px; margin:2px 0 8px 30px; }
   .shows { font-size:14px; margin-top:8px; }
   .filebtn { display:block; background:var(--acc); color:#fff; border-radius:12px; padding:12px 16px; text-align:center; cursor:pointer; }
+  .expm { display:flex; align-items:center; justify-content:space-between; padding:6px 0 8px; }
+  .expm b { font-size:16px; } .expm button { width:40px; height:36px; margin:0; padding:0; }
+  .exb { display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
+  .exb .t { flex:1; min-width:0; font-size:15px; } .exb .t small { display:block; color:var(--mut); font-size:12.5px; margin-top:1px; }
+  .exb button { margin:0; padding:8px 12px; font-size:14px; width:auto; }
+  .extot { border-top:1px solid var(--line); padding:10px 0 4px; font-size:14px; color:var(--mut); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .extot b { color:var(--ink); font-weight:600; }
+  table.expv { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; margin:6px 0 4px; }
+  table.expv td, table.expv th { padding:4px 4px; border-top:1px solid var(--line); text-align:left; }
+  table.expv td:nth-child(1), table.expv td:nth-child(2) { white-space:nowrap; }
+  table.expv th { color:var(--mut); font-weight:600; border-top:0; }
   .sec { margin:20px 4px 6px; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); }
   .card.lst { padding:2px 14px 4px; }
   .set { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line); margin:0; }
@@ -186,6 +200,9 @@
     <div id="impMsg" class="msg"></div>
   </div>
   <div id="impBody"></div>
+
+  <div class="sec">Esporta per Excel</div>
+  <div class="card lst" id="expCard"></div>
 
   <div class="sec">Copia di sicurezza</div>
   <div class="card lst">
@@ -1097,7 +1114,7 @@ $('bannerBtn').addEventListener('click', () => saveCopy());
 /* ---------- finestra in basso ---------- */
 let sheetPushed = false, pendingBack = 0;
 function openSheet(html) {
-  $('sheetBody').innerHTML = html; $('sheet').hidden = false; document.body.classList.add('noscroll');
+  $('sheetBody').innerHTML = html; $('sheetBody').style.minHeight = ''; $('sheet').hidden = false; document.body.classList.add('noscroll');
   if (!sheetPushed) { try { history.pushState({ sheet: 1 }, ''); sheetPushed = true; } catch (e) {} }
 }
 /* chiude la finestra; se aveva aggiunto una voce alla cronologia, la toglie (cosi' il tasto indietro del telefono la chiude) */
@@ -1191,7 +1208,8 @@ function sheetRows(s) {
 }
 function openDay(di) {
   const list = S.shifts.filter(s => s.date === di).sort(byStart);
-  let h = '<h3>' + esc(dateLong(di)) + '</h3>';
+  const dn = k => new Date(dateObj(di).getTime() + k * 86400000).toISOString().slice(0, 10);
+  let h = '<div class="dnav"><button class="ghost" data-dnav="' + dn(-1) + '" aria-label="Giorno precedente">‹</button><h3>' + esc(dateLong(di)) + '</h3><button class="ghost" data-dnav="' + dn(1) + '" aria-label="Giorno successivo">›</button></div>';
   if (!list.length) h += '<p class="mut">Nessun turno salvato per questo giorno.</p>';
   list.forEach(s => {
     if (s.rest) {
@@ -1208,7 +1226,14 @@ function openDay(di) {
   });
   h += '<button data-act="add" data-date="' + di + '">+ Aggiungi turno</button><button class="ghost" data-act="close">Chiudi</button>';
   openSheet(h);
+  $('sheetBody').style.minHeight = '56vh'; $('sheetBody').scrollTop = 0;
 }
+$('sheet').addEventListener('click', e => {
+  const b = e.target.closest('[data-dnav]'); if (!b) return;
+  const iso = b.dataset.dnav, y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1;
+  if (y !== S.month.y || m !== S.month.m) { S.month = { y: y, m: m }; renderCal(); }
+  openDay(iso);
+});
 
 function openEdit(id, di) {
   const s = id ? S.shifts.find(x => x.id === id) : { date: di, cinema: 'MODERNO', role: '', start: '', end: '', pausa: '', note: '', extra: '', shows: '', rest: false };
@@ -1586,7 +1611,163 @@ async function pruneDurations() {
   Object.keys(seen).forEach(k => { if (!(k in d)) { delete seen[k]; ch = true; } });
   if (ch) await metaSet('settings', S.settings);
 }
+/* ---------- esportazione per Excel ---------- */
+let expM = null;
+function mergeIv(list) {
+  /* list: [{a,b,p}] minuti (b può superare 1440). Un solo intervallo: dal primo ingresso all'ultima uscita, pausa = pause + buchi */
+  const iv = list.slice().sort((x, y) => x.a - y.a);
+  let a = iv[0].a, b = iv[0].b, pz = iv[0].p;
+  for (let i = 1; i < iv.length; i++) { if (iv[i].a > b) pz += iv[i].a - b; pz += iv[i].p; if (iv[i].b > b) b = iv[i].b; }
+  return { a: a, b: b, p: pz, tot: Math.max(0, (b - a) - pz) };
+}
+function exportMonth(y, m) {
+  const pre = y + '-' + pad2(m + 1) + '-', n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const days = [];
+  for (let d = 1; d <= 31; d++) {
+    if (d > n) { days.push(null); continue; }
+    const iso = pre + pad2(d), day = { d: d, iso: iso, ord: null, ordPart: null, ext: null, note: '' };
+    const sh = S.shifts.filter(x => x.date === iso && !x.rest);
+    const ordL = [], extL = [], notes = [];
+    sh.filter(x => !x.isExtra).forEach(x => {
+      if (x.realStart && x.realEnd) { const a = hmToMin(x.realStart); let b = hmToMin(x.realEnd); if (a != null && b != null) { if (b <= a) b += 1440; ordL.push({ a: a, b: b, p: parseInt(x.pausa, 10) || 0 }); } }
+      else if (x.realStart && !day.ordPart) day.ordPart = { a: x.realStart };
+    });
+    sh.filter(x => x.isExtra).forEach(x => {
+      const st = x.realStart || x.start, en = x.realEnd || x.end; if (!st || !en) return;
+      const a = hmToMin(st); let b = hmToMin(en); if (a == null || b == null) return; if (b <= a) b += 1440;
+      extL.push({ a: a, b: b, p: parseInt(x.pausa, 10) || 0 }); if (x.note) notes.push({ a: a, t: String(x.note).replace(/[\t\r\n]+/g, ' ').trim() });
+    });
+    if (ordL.length) day.ord = mergeIv(ordL);
+    if (extL.length) { day.ext = mergeIv(extL); day.note = notes.sort((u, v) => u.a - v.a).map(u => u.t).join(' + '); }
+    days.push(day);
+  }
+  const tm = (v) => { const h = Math.floor(v / 60); return h + ':' + pad2(v % 60); };
+  let to = 0, te = 0;
+  days.forEach(x => { if (!x) return; if (x.ord) to += x.ord.tot; if (x.ext) te += x.ext.tot; });
+  const hm = v => minToHm(v), pz = v => (v > 0 ? minToHm(v) : '');
+  const ordTxt = days.map(x => x && x.ord ? [hm(x.ord.a), hm(x.ord.b), pz(x.ord.p)].join('\t') : '\t\t').join('\n');
+  const extTxt = days.map(x => x && x.ext ? [hm(x.ext.a), hm(x.ext.b), pz(x.ext.p), x.note].join('\t') : '\t\t\t').join('\n');
+  return { days: days, n: n, ordTxt: ordTxt, extTxt: extTxt, to: tm(to), te: tm(te), tt: tm(to + te), toM: to, teM: te, partial: days.filter(x => x && x.ordPart && !x.ord).map(x => x.d) };
+}
+
+/* ---------- file Excel compilato (copia del modulo "Presenze") ---------- */
+const XL_TPL = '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';
+const XL_STY = {"27": 77, "30": 78, "32": 79, "50": 80};
+const XL_FIRST = 9;
+function b64ToU8(b) { const t = atob(b), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }
+async function inflateRaw(u8) {
+  const ds = new DecompressionStream('deflate-raw'), w = ds.writable.getWriter(); w.write(u8); w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+async function unzipAll(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  const cnt = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < cnt; i++) {
+    const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl));
+    const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = buf.subarray(ds, ds + csz);
+    out[name] = meth === 0 ? raw : await inflateRaw(raw);
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t.push(c >>> 0); } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  files.forEach(([name, data]) => {
+    const nb = enc.encode(name), c = crc32(data);
+    const lh = Uint8Array.from([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0]);
+    parts.push(lh, nb, data);
+    cen.push(Uint8Array.from([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), nb);
+    off += lh.length + nb.length + data.length;
+  });
+  const cs = cen.reduce((a, x) => a + x.length, 0);
+  const end = Uint8Array.from([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cs), ...u32(off), 0, 0]);
+  return new Blob(parts.concat(cen, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xmlEsc = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function xlCell(xml, ref, inner, isText) {
+  const re = new RegExp('<c r="' + ref + '"([^>]*?)(?:/>|>[\\s\\S]*?</c>)');
+  return xml.replace(re, (m0, attrs) => {
+    let st = (/ s="(\d+)"/.exec(attrs) || [0, '0'])[1]; if (XL_STY[st]) st = XL_STY[st];
+    return inner == null ? '<c r="' + ref + '" s="' + st + '"/>' : '<c r="' + ref + '" s="' + st + '"' + (isText ? ' t="inlineStr"' : '') + '>' + inner + '</c>';
+  });
+}
+function xlValue(xml, ref, v) { return xml.replace(new RegExp('(<c r="' + ref + '"[^>]*>(?:<f[^>]*>[\\s\\S]*?</f>))<v>[^<]*</v>'), '$1<v>' + v + '</v>'); }
+async function buildXlsx(y, m) {
+  const e = exportMonth(y, m), files = await unzipAll(b64ToU8(XL_TPL)), dec = new TextDecoder();
+  let x = dec.decode(files['xl/worksheets/sheet1.xml']);
+  const day = v => String(v / 1440);
+  x = xlCell(x, 'H1', '<v>' + (Date.UTC(y, m, 1) / 86400000 + 25569) + '</v>');
+  e.days.forEach((d, i) => {
+    const r = XL_FIRST + i, g = new Date(Date.UTC(y, m, i + 1)).getUTCDay();
+    x = xlCell(x, 'A' + r, d ? '<is><t>' + GG_L[g] + '</t></is>' : null, true);
+    const t = (c, v) => { x = xlCell(x, c + r, v == null ? null : '<v>' + day(v) + '</v>'); };
+    t('C', d && d.ord ? d.ord.a % 1440 : null); t('D', d && d.ord ? d.ord.b % 1440 : null); t('E', d && d.ord && d.ord.p ? d.ord.p : null);
+    t('G', d && d.ext ? d.ext.a % 1440 : null); t('H', d && d.ext ? d.ext.b % 1440 : null); t('I', d && d.ext && d.ext.p ? d.ext.p : null);
+    x = xlCell(x, 'J' + r, d && d.ext && d.note ? '<is><t>' + xmlEsc(d.note) + '</t></is>' : null, true);
+    x = xlValue(x, 'F' + r, d && d.ord ? day(d.ord.tot) : 0); x = xlValue(x, 'K' + r, d && d.ext ? day(d.ext.tot) : 0);
+  });
+  x = xlValue(x, 'F42', day(e.toM)); x = xlValue(x, 'K42', day(e.teM)); x = xlValue(x, 'K44', day(e.toM + e.teM));
+  files['xl/worksheets/sheet1.xml'] = new TextEncoder().encode(x);
+  const names = ['[Content_Types].xml', '_rels/.rels', 'docProps/app.xml', 'docProps/core.xml', 'xl/_rels/workbook.xml.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/theme/theme1.xml', 'xl/worksheets/sheet1.xml'];
+  return new File([zipStore(names.map(n => [n, files[n]]))], MESI[m] + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function renderExp() {
+  if (!expM) expM = { y: S.month.y, m: S.month.m };
+  const e = exportMonth(expM.y, expM.m); expMonthData = e;
+  let h = '<div class="expm"><button class="ghost" data-exm="-1" aria-label="Mese precedente">‹</button><b>' + MESI[expM.m] + ' ' + expM.y + '</b><button class="ghost" data-exm="1" aria-label="Mese successivo">›</button></div>';
+  h += '<div class="exb"><div class="t">File ' + MESI[expM.m] + '.xlsx<small>Il tuo modulo, già compilato</small></div><button data-exfile="dl">Scarica</button><button class="ghost" data-exfile="sh">Email</button></div>';
+  h += '<div class="extot"><span>Ordinarie <b>' + e.to + '</b></span><span>Extra <b>' + e.te + '</b></span><span>Totale <b>' + e.tt + '</b></span></div>';
+  h += '<details class="set col" id="expDet"><summary>Anteprima</summary><table class="expv"><tr><th>Giorno</th><th>Ordinarie</th><th>Extra</th></tr>';
+  e.days.forEach(x => {
+    if (!x || (!x.ord && !x.ext && !x.ordPart)) return;
+    const gg = GG[dateObj(x.iso).getUTCDay()];
+    const o = x.ord ? minToHm(x.ord.a) + '–' + minToHm(x.ord.b) + (x.ord.p ? ' · p ' + minToHm(x.ord.p) : '') : (x.ordPart ? x.ordPart.a + '–?' : '');
+    const t = x.ext ? minToHm(x.ext.a) + '–' + minToHm(x.ext.b) + (x.note ? ' · ' + esc(x.note) : '') : '';
+    h += '<tr><td>' + gg + ' ' + x.d + '</td><td>' + o + '</td><td>' + t + '</td></tr>';
+  });
+  h += '</table></details>';
+  if (e.partial.length) h += '<div class="mut" style="padding:8px 0 2px">Senza uscita timbrata, lasciati vuoti: ' + e.partial.join(', ') + '</div>';
+  h += '<details class="set col" id="expCp"><summary>Copia e incolla</summary>' +
+    '<div class="exb"><div class="t">Ordinarie<small>Incolla da C9</small></div><button data-excp="ord">Copia</button><button class="ghost" data-exsh="ord">Invia</button></div>' +
+    '<div class="exb"><div class="t">Extra<small>Incolla da G9</small></div><button data-excp="ext">Copia</button><button class="ghost" data-exsh="ext">Invia</button></div></details>';
+  $('expCard').innerHTML = h;
+}
+let expMonthData = null;
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  try { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+}
+document.addEventListener('click', async ev => {
+  const mm = ev.target.closest('[data-exm]'), cp = ev.target.closest('[data-excp]'), sh = ev.target.closest('[data-exsh]');
+  if (mm) { expM.m += +mm.dataset.exm; if (expM.m < 0) { expM.m = 11; expM.y--; } if (expM.m > 11) { expM.m = 0; expM.y++; } const open = $('expDet') && $('expDet').open; renderExp(); if (open) $('expDet').open = true; return; }
+  if (!cp && !sh) return;
+  const w = (cp || sh).dataset.excp || (cp || sh).dataset.exsh, txt = w === 'ord' ? expMonthData.ordTxt : expMonthData.extTxt;
+  const lab = w === 'ord' ? 'Ordinarie: incolla da C9' : 'Extra: incolla da G9';
+  if (cp) { toast((await copyText(txt)) ? 'Copiato. ' + lab : 'Copia non riuscita'); return; }
+  if (navigator.share) { try { await navigator.share({ title: 'Turni ' + MESI[expM.m] + ' ' + expM.y + ' (' + w + ')', text: txt }); } catch (e) {} }
+  else toast((await copyText(txt)) ? 'Condivisione non disponibile: testo copiato' : 'Condivisione non disponibile');
+});
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-exfile]'); if (!b) return;
+  b.disabled = true;
+  try {
+    const f = await buildXlsx(expM.y, expM.m);
+    const subj = 'Presenze ' + MESI[expM.m] + ' ' + expM.y, body = 'Buongiorno,\nin allegato le presenze di ' + MESI[expM.m] + ' ' + expM.y + '.\nGrazie';
+    if (b.dataset.exfile === 'sh' && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: subj, text: body }); } catch (e) {} }
+    else if (b.dataset.exfile === 'sh') {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('File scaricato: allegalo alla mail'); setTimeout(() => { location.href = 'mailto:?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body); }, 600);
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('File ' + f.name + ' scaricato'); }
+  } catch (e) { toast('Non sono riuscito a creare il file'); }
+  b.disabled = false;
+});
 async function renderData() {
+  renderExp();
   const lb = S.lastBackup ? new Date(S.lastBackup).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : 'mai';
   $('bkInfo').textContent = lb;
   $('setAp').value = S.settings.apMin; $('setCh').value = S.settings.chMin;
