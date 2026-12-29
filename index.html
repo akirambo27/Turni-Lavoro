@@ -16,7 +16,6 @@
   body.noscroll { overflow:hidden; }
   button { font:inherit; border:0; border-radius:12px; padding:12px 16px; background:var(--acc); color:#fff; width:100%; margin-top:10px; cursor:pointer; }
   button.upd { background:#cfd5e2; color:#1f2430; }
-  .saveHint { color:var(--mut); font-size:13px; margin:12px 0 -2px; }
   button.ghost { background:#eef0f4; color:var(--ink); }
   button.danger { color:var(--err); }
   button:disabled { opacity:.5; }
@@ -691,45 +690,6 @@ function parseDurationText(text) {
   return null;
 }
 
-/* scheda del film: la riga "Durata" seguita (stessa riga o righe dopo) dal valore */
-function parseFilmPageDuration(html) {
-  var lines = htmlToLines(html).map(function (l) { return l.replace(HEAD_MARK, ''); });
-  for (var i = 0; i < lines.length; i++) {
-    if (!/^durata\b/i.test(lines[i])) continue;
-    var rest = lines[i].replace(/^durata\W*/i, '');
-    var v = parseDurationText(rest);
-    for (var k = 1; v == null && k <= 2 && i + k < lines.length; k++) v = parseDurationText(lines[i + k]);
-    if (v != null) return v;
-  }
-  return null;
-}
-
-/* "Je So’ Pazzo" -> "je-so-pazzo" come negli indirizzi del sito */
-function slugifyTitle(t) {
-  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/['’‘`]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-/* tutti i collegamenti a schede film presenti nella pagina del programma: [{url, slug, text}] */
-function extractFilmLinks(html) {
-  var out = [], re = /<a\b[^>]*href=["']([^"']*\/film\/([a-z0-9][a-z0-9\-]*)\/?)["'][^>]*>([\s\S]*?)<\/a>/gi, m;
-  while ((m = re.exec(String(html || ''))) !== null) {
-    var url = m[1].replace(/&amp;/g, '&');
-    if (!/^https?:/i.test(url)) url = 'https://www.luccacinema.it' + (url.charAt(0) === '/' ? '' : '/') + url;
-    var text = decodeEntities(m[3].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-    out.push({ url: url, slug: m[2], text: text });
-  }
-  return out;
-}
-
-/* indirizzo della scheda del film: dal collegamento nella pagina se c'e', altrimenti ricavato dal titolo */
-function filmPageUrl(title, links) {
-  var key = titleKey(title), slug = slugifyTitle(title), i;
-  for (i = 0; i < links.length; i++) if (links[i].text && titleKey(links[i].text) === key) return links[i].url;
-  for (i = 0; i < links.length; i++) if (links[i].slug === slug) return links[i].url;
-  return slug ? 'https://www.luccacinema.it/film/' + slug + '/' : null;
-}
-
 function findDuration(lines, from, to) {
   for (var i = Math.max(0, from); i <= Math.min(lines.length - 1, to); i++) {
     var v = /durata/i.test(lines[i]) || /\d\s*(?:min\b|minuti|'|\u2019|ore\b|ora\b)/i.test(lines[i]) ? parseDurationText(lines[i]) : null;
@@ -876,7 +836,6 @@ function backupNeeded() {
   const days = Math.floor((Date.now() - new Date(S.lastBackup).getTime()) / 86400000);
   return days > 14 ? 'Ultima copia: ' + days + ' giorni fa.' : '';
 }
-const isDirty = () => S.shifts.length > 0 && S.lastChange && (!S.lastBackup || S.lastChange > S.lastBackup);
 
 /* ---------- navigazione ---------- */
 function setTab(t) {
@@ -929,7 +888,7 @@ function nearestPlanned(list, nm) {
   });
   return best;
 }
-function shiftMs(s, hm, add) { const p = s.date.split('-'), m = hmToMin(hm); return m == null ? null : new Date(+p[0], +p[1] - 1, +p[2], 0, 0).getTime() + (m + (add || 0)) * 60000; }
+function shiftMs(s, hm, add) { const p = s.date.split('-'), m = hmToMin(hm); return m == null ? null : new Date(+p[0], +p[1] - 1, +p[2], 0, m + (add || 0)).getTime(); }   /* minuti sul calendario locale: regge anche il cambio dell'ora legale */
 function minTxt(ms) { return fmtDur(Math.max(0, Math.floor(ms / 60000))); }
 /* avviso (solo quando l'app è aperta): turno finito da oltre 1 h ma ancora "in servizio", oppure iniziato da oltre 1 h senza entrata */
 function warnHtml(s, kind) {
@@ -1377,16 +1336,6 @@ async function importPdf(f) {
 }
 
 function optionList(map, cur) { return Object.keys(map).map(k => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + esc(typeof map[k] === 'string' ? map[k] : map[k].nome) + '</option>').join(''); }
-function impSubtitle(s) {
-  const bits = [];
-  if (s.role) bits.push(cap(s.role));
-  if (s.pausa) bits.push('pausa ' + s.pausa + ' min');
-  if (s.extra) bits.push(s.extra);
-  if (s.mode === 'MANUAL') bits.push('nel PDF: ' + [s.rawCell.orario, s.rawCell.attivita, s.rawCell.orario2].filter(Boolean).join(' / '));
-  if (s.date < todayIso()) bits.push('già passato');
-  return bits.join(' · ');
-}
-
 let impOpen = {};
 function impSub(s) {
   const bits = [];
@@ -1577,7 +1526,9 @@ $('restoreFile').addEventListener('change', async ev => {
     const rows = data.shifts.filter(x => x && x.id && x.date).map(x => Object.assign({}, x));
     if (choice === 'replace') await commit(rows, [], true); else await commit(rows, []);
     if (data.settings && typeof data.settings === 'object') {
-      S.settings = Object.assign({}, S.settings, data.settings, { durations: Object.assign({}, S.settings.durations, data.settings.durations || {}), durSeen: Object.assign({}, data.settings.durSeen || {}, S.settings.durSeen) });
+      const ds = Object.assign({}, data.settings.durSeen || {}, S.settings.durSeen);
+      Object.keys(data.settings.durations || {}).forEach(k => { ds[k] = Date.now(); });   /* ripristinate = usate adesso, altrimenti la pulizia le toglierebbe subito */
+      S.settings = Object.assign({}, S.settings, data.settings, { durations: Object.assign({}, S.settings.durations, data.settings.durations || {}), durSeen: ds });
       await metaSet('settings', S.settings);
     }
     S.lastBackup = S.lastChange; await metaSet('lastBackup', S.lastBackup);
@@ -1637,6 +1588,7 @@ function exportMonth(y, m) {
       const a = hmToMin(st); let b = hmToMin(en); if (a == null || b == null) return; if (b <= a) b += 1440;
       extL.push({ a: a, b: b, p: parseInt(x.pausa, 10) || 0 }); if (x.note) notes.push({ a: a, t: String(x.note).replace(/[\t\r\n]+/g, ' ').trim() });
     });
+    if (ordL.length > 1) { ordL.sort((u, v) => u.a - v.a); const last = ordL.pop(); extL.push.apply(extL, ordL); ordL.length = 0; ordL.push(last); }   /* più turni nel giorno: l'ultimo è ordinario, i precedenti vanno negli extra */
     if (ordL.length) day.ord = mergeIv(ordL);
     if (extL.length) { day.ext = mergeIv(extL); day.note = notes.sort((u, v) => u.a - v.a).map(u => u.t).join(' + '); }
     days.push(day);

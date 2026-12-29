@@ -1,5 +1,5 @@
 /* Turni Cinema - service worker: permette di aprire l'app anche senza internet */
-const CACHE = 'turni-v2';
+const CACHE = 'turni-v3';
 const SHARE = 'turni-share';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './pdf.mjs', './pdf.worker.mjs'];
 
@@ -50,8 +50,8 @@ self.addEventListener('fetch', e => {
     })));
     return;
   }
-  e.respondWith(                                         // il resto: prima la rete (cosi' gli aggiornamenti arrivano), poi la copia
-    fetch(req).then(r => {
+  e.respondWith(                                         // il resto: prima la rete, rivalidata ogni volta (no-cache: GitHub Pages terrebbe la copia 10 minuti), poi la copia salvata
+    fetch(req, { cache: 'no-cache' }).then(r => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return r;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')))
