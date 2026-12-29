@@ -1571,6 +1571,8 @@ function mergeIv(list) {
   for (let i = 1; i < iv.length; i++) { if (iv[i].a > b) pz += iv[i].a - b; pz += iv[i].p; if (iv[i].b > b) b = iv[i].b; }
   return { a: a, b: b, p: pz, tot: Math.max(0, (b - a) - pz) };
 }
+/* orari dell'esportazione sul multiplo di 5 piu' vicino: ...1 e ...2 scendono, ...3 e ...4 salgono (41-42 -> 40, 43-44 -> 45) */
+const rnd5 = v => Math.round(v / 5) * 5;
 function exportMonth(y, m) {
   const pre = y + '-' + pad2(m + 1) + '-', n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const days = [];
@@ -1580,13 +1582,13 @@ function exportMonth(y, m) {
     const sh = S.shifts.filter(x => x.date === iso && !x.rest);
     const ordL = [], extL = [], notes = [];
     sh.filter(x => !x.isExtra).forEach(x => {
-      if (x.realStart && x.realEnd) { const a = hmToMin(x.realStart); let b = hmToMin(x.realEnd); if (a != null && b != null) { if (b <= a) b += 1440; ordL.push({ a: a, b: b, p: parseInt(x.pausa, 10) || 0 }); } }
+      if (x.realStart && x.realEnd) { const a = hmToMin(x.realStart); let b = hmToMin(x.realEnd); if (a != null && b != null) { if (b <= a) b += 1440; ordL.push({ a: rnd5(a), b: rnd5(b), p: parseInt(x.pausa, 10) || 0 }); } }
       else if (x.realStart && !day.ordPart) day.ordPart = { a: x.realStart };
     });
     sh.filter(x => x.isExtra).forEach(x => {
       const st = x.realStart || x.start, en = x.realEnd || x.end; if (!st || !en) return;
       const a = hmToMin(st); let b = hmToMin(en); if (a == null || b == null) return; if (b <= a) b += 1440;
-      extL.push({ a: a, b: b, p: parseInt(x.pausa, 10) || 0 }); if (x.note) notes.push({ a: a, t: String(x.note).replace(/[\t\r\n]+/g, ' ').trim() });
+      extL.push({ a: rnd5(a), b: rnd5(b), p: parseInt(x.pausa, 10) || 0 }); if (x.note) notes.push({ a: a, t: String(x.note).replace(/[\t\r\n]+/g, ' ').trim() });
     });
     if (ordL.length > 1) { ordL.sort((u, v) => u.a - v.a); const last = ordL.pop(); extL.push.apply(extL, ordL); ordL.length = 0; ordL.push(last); }   /* più turni nel giorno: l'ultimo è ordinario, i precedenti vanno negli extra */
     if (ordL.length) day.ord = mergeIv(ordL);
